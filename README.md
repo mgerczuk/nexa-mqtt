@@ -46,6 +46,31 @@ You can configure `nexa-mqtt` using the following environment variables:
 
 Adjust these settings to fit your environment and requirements.
 
+### Reading settings from files (Docker secrets)
+
+Every setting can also be read from a file by appending `_FILE` to the variable name, e.g. `GROWATT_PASSWORD_FILE=/run/secrets/growatt_password`.
+This keeps passwords out of `docker inspect`, compose/stack files and tools like Portainer when using [Docker secrets](https://docs.docker.com/engine/swarm/secrets/).
+Trailing line breaks in the file are ignored. If both `NAME` and `NAME_FILE` are set, `NAME` takes precedence.
+If a `_FILE` variable is set but the file doesn't exist or can't be read, `nexa-mqtt` logs an error and exits. Fix the path or remove the `_FILE` variable.
+
+```yaml
+services:
+  nexa-mqtt:
+    image: ghcr.io/mgerczuk/nexa-mqtt:latest
+    secrets: [growatt_password, mqtt_password]
+    environment:
+      GROWATT_USERNAME: myusername
+      GROWATT_PASSWORD_FILE: /run/secrets/growatt_password
+      MQTT_HOST: localhost
+      MQTT_USERNAME: myuser
+      MQTT_PASSWORD_FILE: /run/secrets/mqtt_password
+secrets:
+  growatt_password:
+    file: ./growatt_password.txt
+  mqtt_password:
+    file: ./mqtt_password.txt
+```
+
 Battery details and PV input data are fetched from historical, not real-time data. `nexa-mqtt` tries to fetch data that is at most 5 seconds old.
 If that fails it retries after 5 seconds, if that still fails it retries after `BATTERY_DETAILS_POLLING_INTERVAL` seconds.
 
