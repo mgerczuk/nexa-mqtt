@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,6 +49,9 @@ type HomeAssistant struct {
 var _config Config
 var _once sync.Once
 
+// errors from reading <NAME>_FILE variables, reported by Validate()
+var _fileErrors []error
+
 func Get() Config {
 	_once.Do(func() {
 		_config = Config{
@@ -83,6 +87,9 @@ func Get() Config {
 
 func Validate() error {
 	config := Get()
+	if err := errors.Join(_fileErrors...); err != nil {
+		return err
+	}
 	if len(config.Mqtt.Host) == 0 && len(config.Mqtt.BrokerURL) == 0 {
 		return errors.New("MQTT_HOST or MQTT_BROKER_URL is required")
 	}
@@ -98,9 +105,21 @@ func Validate() error {
 	return nil
 }
 
+// getEnv returns the value of the environment variable key. If key is not set
+// but key + "_FILE" is, the value is read from that file (e.g. a Docker secret
+// under /run/secrets/), with trailing line breaks removed. The plain variable
+// takes precedence. A _FILE that can't be read is reported by Validate().
 func getEnv(key, fallback string) string {
 	if value, ok := os.LookupEnv(key); ok {
 		return value
+	}
+	if path, ok := os.LookupEnv(key + "_FILE"); ok {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			_fileErrors = append(_fileErrors, fmt.Errorf("couldn't read %s_FILE: %w", key, err))
+			return fallback
+		}
+		return strings.TrimRight(string(b), "\r\n")
 	}
 	return fallback
 }
